@@ -1,0 +1,35 @@
+{
+  "query": {
+    "location": "RKSI",
+    "start": "2026-12-10T00:00:00+00:00",
+    "end": "2026-12-11T23:59:00+00:00",
+    "scope": "D",
+    "series": null,
+    "notam_no": null,
+    "text": null,
+    "airspace": null
+  },
+  "source": "https://aim.koca.go.kr/xNotam/index.do?type=search2",
+  "total": 2,
+  "count": 2,
+  "items": [
+    {
+      "notam_no": "A1831/26",
+      "location": "RKSI",
+      "fir": "RKRR",
+      "series": "A",
+      "qcode": "QFMAU",
+      "qcode_mean": "Aerodrome meteorological service / Not available",
+      "ais_type": "A",
+      "issue_time": "2612100437",
+      "effective_start": "2612110000",
+      "effective_end": "2612110900",
+      "ecode": "TDWR(TERMINAL DOPPLER WEATHER RADAR) NOT AVBL DUE TO WIP",
+      "full_text": "GG RKZZNAXX\n100437 RKRRYNYX\n(A1831/26 NOTAMN ...)\n",
+      "seq": "16890590"
+    }
+  ],
+  "raw_texts": [
+    "GG RKZZNAXX\n100437 RKRRYNYX\n(A1831/26 NOTAMN ...)\n"
+  ]
+}
