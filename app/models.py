@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class Scope(str, Enum):
@@ -118,3 +118,99 @@ class HealthResponse(BaseModel):
     app: str
     version: str
     upstream: str
+
+
+class BBoxInput(BaseModel):
+    min_lat: float = Field(..., ge=-90, le=90)
+    min_lon: float = Field(..., ge=-180, le=180)
+    max_lat: float = Field(..., ge=-90, le=90)
+    max_lon: float = Field(..., ge=-180, le=180)
+
+    @field_validator("max_lat")
+    @classmethod
+    def check_lat_order(cls, value: float, info) -> float:
+        min_lat = info.data.get("min_lat")
+        if min_lat is not None and value < min_lat:
+            raise ValueError("max_lat must be >= min_lat")
+        return value
+
+
+class CenterRadiusInput(BaseModel):
+    lat: float = Field(..., ge=-90, le=90)
+    lon: float = Field(..., ge=-180, le=180)
+    radius_nm: float = Field(..., gt=0, le=2000)
+
+
+class AltitudeInput(BaseModel):
+    lower_ft: float = Field(default=0, ge=0, description="질의 고도 하한 (ft)")
+    upper_ft: float = Field(default=99999, ge=0, description="질의 고도 상한 (ft)")
+
+    @field_validator("upper_ft")
+    @classmethod
+    def check_alt_order(cls, value: float, info) -> float:
+        lower = info.data.get("lower_ft")
+        if lower is not None and value < lower:
+            raise ValueError("upper_ft must be >= lower_ft")
+        return value
+
+
+class SpatialNotamItem(NotamItem):
+    geometry: dict[str, Any] | None = None
+    match: dict[str, bool] = Field(default_factory=dict)
+
+
+class SpatialNotamRequest(BaseModel):
+    start: datetime = Field(..., description="질의 시간 시작 (ISO-8601, UTC 권장)")
+    end: datetime = Field(..., description="질의 시간 종료 (ISO-8601, UTC 권장)")
+    bbox: BBoxInput | None = Field(
+        default=None,
+        description="우선 사용. 수평 질의 영역 (WGS84 bbox)",
+    )
+    center: CenterRadiusInput | None = Field(
+        default=None,
+        description="bbox 가 없을 때 사용하는 중심+반경(NM) 백업 입력",
+    )
+    altitude: AltitudeInput = Field(default_factory=AltitudeInput)
+    scope: Scope = Field(default=Scope.domestic)
+    location: str | None = Field(
+        default=None,
+        description="선택. ICAO LOCATION 으로 업스트림 후보를 먼저 좁힘 (예: RKSI, RKRR)",
+    )
+    series: str | None = None
+    include_unparsed: bool = Field(
+        default=False,
+        description="기하 파싱 실패 NOTAM 포함 여부. 기본 제외.",
+    )
+    include_raw: bool = True
+
+    @field_validator("location")
+    @classmethod
+    def normalize_optional_location(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return value.strip().upper()
+
+    @field_validator("end")
+    @classmethod
+    def end_after_start(cls, value: datetime, info) -> datetime:
+        start = info.data.get("start")
+        if start is not None and value < start:
+            raise ValueError("end must be >= start")
+        return value
+
+    @model_validator(mode="after")
+    def require_horizontal(self) -> SpatialNotamRequest:
+        if self.bbox is None and self.center is None:
+            raise ValueError("bbox 또는 center(중심+반경) 중 하나는 필요합니다")
+        return self
+
+
+class SpatialNotamResponse(BaseModel):
+    query: dict[str, Any]
+    source: str = "https://aim.koca.go.kr/xNotam/index.do?type=search2"
+    candidates: int = Field(description="업스트림에서 가져온 후보 수")
+    total: int
+    count: int
+    items: list[SpatialNotamItem]
+    raw_texts: list[str] = Field(default_factory=list)
+    skipped_unparsed: int = 0

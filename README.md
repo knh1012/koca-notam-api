@@ -20,12 +20,15 @@ koca-notam-api/
 │   ├── config.py        # 환경설정
 │   ├── models.py        # 요청·응답 스키마
 │   ├── client.py        # AIM 업스트림 HTTP 클라이언트
-│   └── service.py       # 조회·정규화 로직
+│   ├── geo.py           # Q라인·원/다각형·고도 파싱 및 겹침 판정
+│   ├── timeutil.py      # 발효시각 파싱
+│   └── service.py       # 조회·정규화·시공간 필터
 ├── examples/
 │   ├── curl.sh
 │   └── sample_response.json
 └── tests/
-    └── test_client_helpers.py
+    ├── test_client_helpers.py
+    └── test_geo.py
 ```
 
 ## 업스트림 구조 (요약)
@@ -98,6 +101,35 @@ curl -X POST "http://127.0.0.1:8080/v1/notams" \
   -H "Content-Type: application/json" \
   -d "{\"location\":\"RKSI\",\"start\":\"2026-12-10T00:00:00Z\",\"end\":\"2026-12-11T23:59:00Z\"}"
 ```
+
+### `POST /v1/notams/spatial`
+
+시간 + **수평(bbox 우선, 없으면 중심+반경)** + **수직(ft)** 조건으로  
+원문 Q라인·E) 원/다각형·F)/G) 고도를 파싱해 **겹치는 NOTAM만** 반환합니다.
+
+| 필드 | 필수 | 설명 |
+|------|------|------|
+| `start` / `end` | ✅ | 질의 시간대 (ISO-8601) |
+| `bbox` | △ | `{min_lat,min_lon,max_lat,max_lon}` — **우선** |
+| `center` | △ | `{lat,lon,radius_nm}` — bbox 없을 때 백업 |
+| `altitude` | | `{lower_ft, upper_ft}` (기본 0~99999) |
+| `location` | | 업스트림 후보 축소용 ICAO (선택, 예: `RKRR`) |
+| `include_unparsed` | | 기하 파싱 실패 건 포함 (기본 `false`) |
+
+```bash
+curl -X POST "http://127.0.0.1:8080/v1/notams/spatial" \
+  -H "Content-Type: application/json" \
+  -d "{
+    \"start\": \"2026-12-10T00:00:00Z\",
+    \"end\": \"2026-12-10T12:00:00Z\",
+    \"bbox\": {\"min_lat\": 37.40, \"min_lon\": 126.30, \"max_lat\": 37.55, \"max_lon\": 126.55},
+    \"altitude\": {\"lower_ft\": 0, \"upper_ft\": 10000},
+    \"scope\": \"D\"
+  }"
+```
+
+응답 `items[].geometry` 에 파싱된 기하/고도, `items[].match` 에 시·수평·수직 판정 결과가 포함됩니다.  
+기하를 해석할 수 없는 NOTAM은 기본적으로 제외됩니다 (`skipped_unparsed`).
 
 ## 주요 공항 LOCATION
 

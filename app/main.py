@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import ValidationError
 
 from app import __version__
 from app.config import settings
@@ -13,16 +14,18 @@ from app.models import (
     NotamSearchRequest,
     NotamSearchResponse,
     Scope,
+    SpatialNotamRequest,
+    SpatialNotamResponse,
 )
-from app.service import search_notams
+from app.service import search_notams, search_notams_spatial
 
 app = FastAPI(
     title=settings.app_name,
     version=__version__,
     description=(
         "국토교통부 AIM 항공고시보(https://aim.koca.go.kr/xNotam)의 "
-        "`searchValidNotam.do` 를 래핑하여, 위치(ICAO)·발효 시간 조건으로 "
-        "NOTAM 원문을 반환하는 API입니다."
+        "`searchValidNotam.do` 를 래핑하여, 위치(ICAO)·발효 시간·시공간(bbox/고도) "
+        "조건으로 NOTAM 원문을 반환하는 API입니다."
     ),
 )
 
@@ -93,5 +96,19 @@ async def post_notams(body: NotamSearchRequest) -> NotamSearchResponse:
     """GET 과 동일한 조회를 JSON body 로 수행합니다."""
     try:
         return await search_notams(body)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"upstream error: {exc}") from exc
+
+
+@app.post("/v1/notams/spatial", response_model=SpatialNotamResponse, tags=["notams"])
+async def post_notams_spatial(body: SpatialNotamRequest) -> SpatialNotamResponse:
+    """
+    시간 + 수평(bbox 우선, 없으면 중심+반경) + 수직(ft) 조건으로
+    Q라인/원문 기하를 파싱해 겹치는 NOTAM 만 반환합니다.
+    """
+    try:
+        return await search_notams_spatial(body)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors()) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"upstream error: {exc}") from exc

@@ -64,7 +64,7 @@ class KocaNotamClient:
     def _build_form(
         self,
         *,
-        location: str,
+        location: str = "",
         start: datetime,
         end: datetime,
         scope: str = "D",
@@ -90,7 +90,7 @@ class KocaNotamClient:
             ("sch_notam_no", notam_no or ""),
             ("sch_elevation_min", elevation_min or ""),
             ("sch_elevation_max", elevation_max or ""),
-            ("sch_airport", location.upper()),
+            ("sch_airport", (location or "").upper()),
             ("sch_full_text", text or ""),
         ]
         if airspace:
@@ -101,7 +101,7 @@ class KocaNotamClient:
     async def search_page(
         self,
         *,
-        location: str,
+        location: str = "",
         start: datetime,
         end: datetime,
         scope: str = "D",
@@ -140,7 +140,7 @@ class KocaNotamClient:
     async def search_all(
         self,
         *,
-        location: str,
+        location: str = "",
         start: datetime,
         end: datetime,
         scope: str = "D",
